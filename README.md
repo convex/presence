@@ -138,8 +138,9 @@ handle. A repeat with a matching handle extends the deadline and returns `null`.
 If the session has been removed, the same call rejoins and returns fresh session
 credentials. The hook manages these replies for you.
 
-Renewals reuse the tokens issued at join. If you rotate tokens by editing
-component data directly, invalidate the associated sessions so clients rejoin.
+Renewals reuse the membership and tokens established at join. If you edit
+membership or rotate tokens directly in component data, invalidate the
+associated sessions so clients rejoin.
 
 ### React Native support
 
