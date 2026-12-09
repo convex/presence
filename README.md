@@ -120,9 +120,10 @@ own styling.
 
 For long-lived sessions, React and React Native can renew presence with one
 database lookup. Expose an application mutation that accepts an optional string
-`handle`, checks the caller's access to the room and user on every call, and
-forwards the arguments to `presence.heartbeatV2`. The authenticated example
-shows how to wrap the component.
+`handle` and authorizes every call before forwarding it to
+`presence.heartbeatV2`. The authenticated example lets any signed-in user join a
+room as themselves. If your app has private rooms, check the caller's room
+membership on both joins and renewals.
 [Example mutation](./example-with-auth/convex/presence.ts)
 
 Pass that mutation to the hook to opt in.

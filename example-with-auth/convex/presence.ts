@@ -24,6 +24,7 @@ const heartbeatArgs = {
 };
 
 async function requirePresenceUser(ctx: MutationCtx, userId: string) {
+  // Rooms in this example are open to every signed-in user.
   if ((await getAuthUserId(ctx)) !== userId) throw new Error("Unauthorized");
 }
 

@@ -202,11 +202,11 @@ for (const { name, useHook } of platforms) {
       await tick();
       await tick();
       await tick();
-      expect(fake.v2.mock.calls.map(([args]) => args.handle)).toEqual([
-        undefined,
-        "h1",
-        "h1",
-        "h2",
+      expect(fake.v2.mock.calls.map(([args]) => args)).toEqual([
+        initial,
+        { ...initial, handle: "h1" },
+        { ...initial, handle: "h1" },
+        { ...initial, handle: "h2" },
       ]);
       expect(fake.list).toHaveBeenCalledWith("list", {
         roomToken: "room-token",
