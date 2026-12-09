@@ -116,6 +116,33 @@ This uses the basic `FacePile` component included with this package but you can
 easily copy this code and use the `usePresence` hook directly to implement your
 own styling.
 
+### Resumable heartbeats
+
+For long-lived sessions, React and React Native can renew presence with one
+database lookup. Expose an application mutation that accepts an optional string
+`handle` and authorizes every call before forwarding it to
+`presence.heartbeatV2`. The authenticated example lets any signed-in user join a
+room as themselves. If your app has private rooms, check the caller's room
+membership on both joins and renewals.
+[Example mutation](./example-with-auth/convex/presence.ts)
+
+Pass that mutation to the hook to opt in.
+
+```tsx
+const presenceState = usePresence(api.presence, roomId, userId, {
+  heartbeatV2: api.presence.heartbeatV2,
+});
+```
+
+The first call returns a room token, a disconnect token and an opaque session
+handle. A repeat with a matching handle extends the deadline and returns `null`.
+If the session has been removed, the same call rejoins and returns fresh session
+credentials. The hook manages these replies for you.
+
+Renewals reuse the membership and tokens established at join. If you edit
+membership or rotate tokens directly in component data, invalidate the
+associated sessions so clients rejoin.
+
 ### React Native support
 
 If you're using React Native, install these optional dependencies:
