@@ -162,6 +162,7 @@ export const disconnectExpired = internalMutation({
     sessionIds: v.array(v.id("sessions")),
   },
   handler: async (ctx, { sessionIds }) => {
+    const lastSessionByMember = new Map<string, Doc<"sessions">>();
     for (const sessionId of sessionIds) {
       const session = await ctx.db.get("sessions", sessionId);
       if (!session) {
@@ -174,8 +175,16 @@ export const disconnectExpired = internalMutation({
           deadline: Date.now() + 10000 * 2.5,
         });
       } else if (session.deadline <= Date.now()) {
-        await disconnectSession(ctx, session);
+        await deleteSessionAndToken(ctx, session);
+        const key = JSON.stringify([session.roomId, session.userId]);
+        // Keep the last deletion for each membership, in deletion order, so a
+        // missing presence record is reported against the same session.
+        lastSessionByMember.delete(key);
+        lastSessionByMember.set(key, session);
       }
+    }
+    for (const session of lastSessionByMember.values()) {
+      await markOfflineIfNoSessions(ctx, session);
     }
   },
 });
@@ -336,7 +345,8 @@ export const disconnect = mutation({
       return null;
     }
     if (session) {
-      await disconnectSession(ctx, session);
+      await deleteSessionAndToken(ctx, session);
+      await markOfflineIfNoSessions(ctx, session);
     } else {
       console.error("Session token without a session", sessionToken);
       await ctx.db.delete("sessionTokens", sessionTokenRecord._id);
@@ -454,12 +464,11 @@ async function deleteSessionAndToken(
   }
 }
 
-// Disconnect a session, marking its user offline if it was their last session
-// in the room. Shared by graceful disconnects and worker timeouts.
-async function disconnectSession(ctx: MutationCtx, session: Doc<"sessions">) {
+async function markOfflineIfNoSessions(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+) {
   const { roomId, userId, sessionId } = session;
-  await deleteSessionAndToken(ctx, session);
-
   // Mark user offline if they don't have any remaining sessions.
   const remainingSession = await ctx.db
     .query("sessions")
