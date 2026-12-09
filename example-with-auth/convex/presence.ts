@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { mutation, query, type MutationCtx } from "./_generated/server";
 import { components } from "./_generated/api";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
@@ -16,21 +16,38 @@ export const getUserId = query({
   },
 });
 
+const heartbeatArgs = {
+  roomId: v.string(),
+  userId: v.string(),
+  sessionId: v.string(),
+  interval: v.number(),
+};
+
+async function requirePresenceUser(ctx: MutationCtx, userId: string) {
+  if ((await getAuthUserId(ctx)) !== userId) throw new Error("Unauthorized");
+}
+
 export const heartbeat = mutation({
-  args: {
-    roomId: v.string(),
-    userId: v.string(),
-    sessionId: v.string(),
-    interval: v.number(),
-  },
+  args: heartbeatArgs,
   handler: async (ctx, { roomId, userId, sessionId, interval }) => {
     console.log("heartbeat", roomId, userId, sessionId, interval);
-    const authUserId = await getAuthUserId(ctx);
-    if (authUserId === null || authUserId !== userId) {
-      // We should probably handle this more gracefully.
-      throw new Error("Unauthorized");
-    }
+    await requirePresenceUser(ctx, userId);
     return await presence.heartbeat(ctx, roomId, userId, sessionId, interval);
+  },
+});
+
+export const heartbeatV2 = mutation({
+  args: { ...heartbeatArgs, handle: v.optional(v.string()) },
+  handler: async (ctx, { roomId, userId, sessionId, interval, handle }) => {
+    await requirePresenceUser(ctx, userId);
+    return await presence.heartbeatV2(
+      ctx,
+      roomId,
+      userId,
+      sessionId,
+      interval,
+      handle,
+    );
   },
 });
 

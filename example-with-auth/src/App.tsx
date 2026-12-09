@@ -37,6 +37,8 @@ function Content() {
 }
 
 function PresenceContent({ userId }: { userId: string }) {
-  const presenceState = usePresence(api.presence, "my-chat-room", userId);
+  const presenceState = usePresence(api.presence, "my-chat-room", userId, {
+    heartbeatV2: api.presence.heartbeatV2,
+  });
   return <FacePile presenceState={presenceState ?? []} />;
 }

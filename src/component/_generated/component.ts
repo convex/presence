@@ -43,6 +43,19 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         { roomToken: string; sessionToken: string },
         Name
       >;
+      heartbeatV2: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          handle?: string;
+          interval?: number;
+          roomId: string;
+          sessionId: string;
+          userId: string;
+        },
+        null | { handle: string; roomToken: string; sessionToken: string },
+        Name
+      >;
       list: FunctionReference<
         "query",
         "internal",
