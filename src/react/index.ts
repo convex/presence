@@ -133,14 +133,20 @@ export default function usePresence(
       setSessionToken(result.sessionToken);
     };
 
+    const tick = () => {
+      void sendHeartbeat().catch((error: unknown) => {
+        console.error("Presence heartbeat failed", error);
+      });
+    };
+
     // Send initial heartbeat
-    void sendHeartbeat();
+    tick();
 
     // Clear any existing interval before setting a new one
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
     }
-    intervalRef.current = setInterval(sendHeartbeat, interval);
+    intervalRef.current = setInterval(tick, interval);
 
     // Handle page unload.
     const handleUnload = () => {
@@ -172,11 +178,11 @@ export default function usePresence(
           await disconnect({ sessionToken: sessionTokenRef.current });
         }
       } else {
-        void sendHeartbeat();
+        tick();
         if (intervalRef.current) {
           clearInterval(intervalRef.current);
         }
-        intervalRef.current = setInterval(sendHeartbeat, interval);
+        intervalRef.current = setInterval(tick, interval);
       }
     };
     const wrappedHandleVisibility = () => {
