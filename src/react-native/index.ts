@@ -104,9 +104,15 @@ export function usePresence(
       setSessionToken(result.sessionToken);
     };
 
+    const tick = () => {
+      void sendHeartbeat().catch((error: unknown) => {
+        console.error("Presence heartbeat failed", error);
+      });
+    };
+
     // initial heartbeat + interval
-    void sendHeartbeat();
-    intervalRef.current = setInterval(sendHeartbeat, interval);
+    tick();
+    intervalRef.current = setInterval(tick, interval);
 
     // handle app state changes instead of beforeunload/visibility
     const subscription = AppState.addEventListener("change", (state) => {
@@ -115,12 +121,12 @@ export function usePresence(
         if (sessionTokenRef.current)
           fireAndForgetDisconnect(sessionTokenRef.current);
       } else if (state === "active") {
-        void sendHeartbeat();
+        tick();
         // iOS can go inactive -> active without entering the background.
         if (intervalRef.current) {
           clearInterval(intervalRef.current);
         }
-        intervalRef.current = setInterval(sendHeartbeat, interval);
+        intervalRef.current = setInterval(tick, interval);
       }
     });
 
