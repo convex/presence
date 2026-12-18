@@ -1,6 +1,12 @@
 import type { ActionCtx, MutationCtx, QueryCtx } from "./utils.js";
 import type { ComponentApi } from "../component/_generated/component.js";
 
+// Applications with older generated types can keep using the original API.
+type PresenceComponent = {
+  public: Omit<ComponentApi["public"], "heartbeatV2"> &
+    Partial<Pick<ComponentApi["public"], "heartbeatV2">>;
+};
+
 export class Presence<
   RoomId extends string = string,
   UserId extends string = string,
@@ -16,7 +22,7 @@ export class Presence<
    * [public.ts](../component/public.ts) for the implementation of these
    * functions.
    */
-  constructor(private component: ComponentApi) {}
+  constructor(private component: PresenceComponent) {}
 
   /**
    * ============================================================================
@@ -46,6 +52,38 @@ export class Presence<
       userId,
       sessionId,
       interval,
+    });
+  }
+
+  /**
+   * Join and return tokens plus a session handle. Passing the handle on a
+   * later heartbeat returns null when the same session was renewed, or a new
+   * handshake if the session was removed. Authorize both calls in your app.
+   */
+  async heartbeatV2(
+    ctx: MutationCtx | ActionCtx,
+    roomId: RoomId,
+    userId: UserId,
+    sessionId: string,
+    interval: number,
+    handle?: string,
+  ): Promise<{
+    roomToken: string;
+    sessionToken: string;
+    handle: string;
+  } | null> {
+    const mutation = this.component.public.heartbeatV2;
+    if (!mutation) {
+      throw new Error(
+        "The presence component reference is missing heartbeatV2",
+      );
+    }
+    return ctx.runMutation(mutation, {
+      roomId,
+      userId,
+      sessionId,
+      interval,
+      handle,
     });
   }
 
