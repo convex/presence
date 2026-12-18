@@ -174,8 +174,9 @@ describe("presence client", () => {
       sessionId: "new-short",
       interval: 400,
     });
+    // convex-test can advance the transaction clock by 1 ms between commits.
     // Run the immediate post-batch query, then wake at new-short's deadline.
-    vi.advanceTimersByTime(0);
+    vi.advanceTimersByTime(1);
     await t.finishInProgressScheduledFunctions();
     vi.advanceTimersByTime(1000);
     await t.finishInProgressScheduledFunctions();
