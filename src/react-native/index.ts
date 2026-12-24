@@ -1,10 +1,16 @@
-import { useQuery, useMutation, useConvex } from "convex/react";
-import { type FunctionReference } from "convex/server";
+import { useQuery, useConvex } from "convex/react";
+import { getFunctionName, type FunctionReference } from "convex/server";
 import * as Crypto from "expo-crypto";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { AppState } from "react-native";
 
-import useSingleFlight from "../react/useSingleFlight.js";
+import {
+  resolvePresenceOptions,
+  type Heartbeat,
+  type PresenceOptions,
+} from "../react/useHeartbeatTransport.js";
+export type { PresenceOptions } from "../react/useHeartbeatTransport.js";
+import { usePresenceSession } from "../react/usePresenceSession.js";
 
 export type PresenceAPI = {
   list: FunctionReference<
@@ -13,12 +19,7 @@ export type PresenceAPI = {
     { roomToken: string },
     PresenceState[]
   >;
-  heartbeat: FunctionReference<
-    "mutation",
-    "public",
-    { roomId: string; userId: string; sessionId: string; interval: number },
-    { roomToken: string; sessionToken: string }
-  >;
+  heartbeat: Heartbeat;
   disconnect: FunctionReference<"mutation", "public", { sessionToken: string }>;
 };
 
@@ -33,26 +34,17 @@ export function usePresence(
   presence: PresenceAPI,
   roomId: string,
   userId: string,
-  interval: number = 10000,
+  options?: number | PresenceOptions,
   convexUrl?: string,
 ) {
   const convex = useConvex();
-  const baseUrl = convexUrl ?? convex.url;
+  const { interval, baseUrl, heartbeatV2 } = resolvePresenceOptions(
+    options,
+    convexUrl ?? convex.url,
+  );
 
-  // Each hook instance has a stable ID. Including the room and user gives each
-  // presence identity a distinct server session.
-  const [instanceId] = useState(() => Crypto.randomUUID());
-  const sessionId = JSON.stringify([instanceId, roomId, userId]);
-  const [sessionToken, setSessionToken] = useState<string | null>(null);
-  const [roomToken, setRoomToken] = useState<string | null>(null);
-
-  const sessionTokenRef = useRef<string | null>(null);
-  // A newer effect may adopt the same session when only `interval` changes.
-  const activeSessionIdRef = useRef<string | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const heartbeat = useSingleFlight(useMutation(presence.heartbeat));
-  const disconnect = useMutation(presence.disconnect);
+  const disconnectName = getFunctionName(presence.disconnect);
 
   const fireAndForgetDisconnect = useCallback(
     (token: string) => {
@@ -60,49 +52,25 @@ export function usePresence(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          path: "presence:disconnect",
+          path: disconnectName,
           args: { sessionToken: token },
         }),
       }).catch(() => {});
     },
-    [baseUrl],
+    [baseUrl, disconnectName],
   );
 
-  // Reset session when roomId/userId changes
+  const { start, roomToken } = usePresenceSession(
+    presence,
+    heartbeatV2,
+    roomId,
+    userId,
+    Crypto.randomUUID,
+    fireAndForgetDisconnect,
+    baseUrl,
+  );
   useEffect(() => {
-    if (sessionTokenRef.current) {
-      void disconnect({ sessionToken: sessionTokenRef.current });
-    }
-    sessionTokenRef.current = null;
-    setSessionToken(null);
-    setRoomToken(null);
-  }, [roomId, userId, disconnect]);
-
-  useEffect(() => {
-    sessionTokenRef.current = sessionToken;
-  }, [sessionToken]);
-
-  useEffect(() => {
-    let canceled = false;
-    activeSessionIdRef.current = sessionId;
-
-    const disconnectIfOrphaned = (token: string) => {
-      queueMicrotask(() => {
-        if (activeSessionIdRef.current !== sessionId) {
-          fireAndForgetDisconnect(token);
-        }
-      });
-    };
-
-    const sendHeartbeat = async () => {
-      const result = await heartbeat({ roomId, userId, sessionId, interval });
-      if (canceled) {
-        disconnectIfOrphaned(result.sessionToken);
-        return;
-      }
-      setRoomToken(result.roomToken);
-      setSessionToken(result.sessionToken);
-    };
+    const { sendHeartbeat, getSessionToken, stop } = start(interval);
 
     // initial heartbeat + interval
     void sendHeartbeat();
@@ -112,8 +80,8 @@ export function usePresence(
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "background") {
         if (intervalRef.current) clearInterval(intervalRef.current);
-        if (sessionTokenRef.current)
-          fireAndForgetDisconnect(sessionTokenRef.current);
+        const token = getSessionToken();
+        if (token) fireAndForgetDisconnect(token);
       } else if (state === "active") {
         void sendHeartbeat();
         // iOS can go inactive -> active without entering the background.
@@ -125,21 +93,15 @@ export function usePresence(
     });
 
     return () => {
-      canceled = true;
-      activeSessionIdRef.current = null;
-      const token = sessionTokenRef.current;
+      stop();
 
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
       }
 
       subscription.remove();
-
-      if (token) {
-        disconnectIfOrphaned(token);
-      }
     };
-  }, [roomId, userId, sessionId, interval, heartbeat, fireAndForgetDisconnect]);
+  }, [start, interval, fireAndForgetDisconnect]);
 
   const state = useQuery(presence.list, roomToken ? { roomToken } : "skip");
 
