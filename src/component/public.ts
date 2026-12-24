@@ -336,7 +336,7 @@ export const disconnect = mutation({
       return null;
     }
     if (session) {
-      await disconnectSession(ctx, session);
+      await disconnectSession(ctx, session, sessionTokenRecord);
     } else {
       console.error("Session token without a session", sessionToken);
       await ctx.db.delete("sessionTokens", sessionTokenRecord._id);
@@ -443,12 +443,15 @@ async function getUserPresence(ctx: QueryCtx, userId: string, roomId: string) {
 async function deleteSessionAndToken(
   ctx: MutationCtx,
   session: Doc<"sessions">,
+  knownToken?: Doc<"sessionTokens">,
 ) {
   await ctx.db.delete("sessions", session._id);
-  const sessionToken = await ctx.db
-    .query("sessionTokens")
-    .withIndex("sessionId", (q) => q.eq("sessionId", session.sessionId))
-    .unique();
+  const sessionToken =
+    knownToken ??
+    (await ctx.db
+      .query("sessionTokens")
+      .withIndex("sessionId", (q) => q.eq("sessionId", session.sessionId))
+      .unique());
   if (sessionToken) {
     await ctx.db.delete("sessionTokens", sessionToken._id);
   }
@@ -456,9 +459,13 @@ async function deleteSessionAndToken(
 
 // Disconnect a session, marking its user offline if it was their last session
 // in the room. Shared by graceful disconnects and worker timeouts.
-async function disconnectSession(ctx: MutationCtx, session: Doc<"sessions">) {
+async function disconnectSession(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+  knownToken?: Doc<"sessionTokens">,
+) {
   const { roomId, userId, sessionId } = session;
-  await deleteSessionAndToken(ctx, session);
+  await deleteSessionAndToken(ctx, session, knownToken);
 
   // Mark user offline if they don't have any remaining sessions.
   const remainingSession = await ctx.db
